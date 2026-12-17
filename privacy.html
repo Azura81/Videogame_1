@@ -6,8 +6,6 @@
   <title>Spirit Delivery · Datenschutzerklärung / Privacy Policy</title>
   <link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap');
-
     :root {
       --bg: #070c16;
       --card-bg: rgba(15, 25, 46, 0.94);
@@ -28,7 +26,7 @@
     body {
       background: radial-gradient(ellipse at 50% 20%, #11203d 0%, #070c16 80%);
       color: var(--text);
-      font-family: 'Outfit', -apple-system, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       line-height: 1.65;
       min-height: 100vh;
       display: flex;
@@ -209,8 +207,8 @@
 
     <!-- Language Selector -->
     <div class="lang-switch">
-      <button class="lang-btn active" onclick="setLang('de')">🇩🇪 Deutsch</button>
-      <button class="lang-btn" onclick="setLang('en')">🇬🇧 English</button>
+      <button class="lang-btn active" onclick="setLang('de', this)">🇩🇪 Deutsch</button>
+      <button class="lang-btn" onclick="setLang('en', this)">🇬🇧 English</button>
     </div>
 
     <!-- German Content -->
@@ -223,6 +221,7 @@
         <h2>1. Verantwortlicher</h2>
         <p>Verantwortlich für das Spiel <em>Spirit Delivery</em> ist:</p>
         <p><strong>Max Rietsch (Azura81)</strong><br>
+        Hugo-Wolf-Straße 4, 5020 Salzburg, Österreich<br>
         E-Mail: <a href="mailto:azura81.dev@gmail.com" style="color: var(--cyan); text-decoration: none;">azura81.dev@gmail.com</a><br>
         Web: <a href="https://azura81.github.io/Videogame_1/" target="_blank" style="color: var(--cyan); text-decoration: none;">https://azura81.github.io/Videogame_1/</a></p>
       </div>
@@ -277,6 +276,7 @@
         <h2>1. Controller & Developer</h2>
         <p>Responsible for <em>Spirit Delivery</em>:</p>
         <p><strong>Max Rietsch (Azura81)</strong><br>
+        Hugo-Wolf-Straße 4, 5020 Salzburg, Austria<br>
         Email: <a href="mailto:azura81.dev@gmail.com" style="color: var(--cyan); text-decoration: none;">azura81.dev@gmail.com</a><br>
         Website: <a href="https://azura81.github.io/Videogame_1/" target="_blank" style="color: var(--cyan); text-decoration: none;">https://azura81.github.io/Videogame_1/</a></p>
       </div>
@@ -327,16 +327,17 @@
   </div>
 
   <script>
-    function setLang(lang) {
-      document.querySelectorAll('.lang-btn').forEach(btn => btn.classList.remove('active'));
+    function setLang(lang, btn) {
+      document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
       if (lang === 'de') {
         document.getElementById('content-de').style.display = 'block';
         document.getElementById('content-en').style.display = 'none';
-        event.target.classList.add('active');
       } else {
         document.getElementById('content-de').style.display = 'none';
         document.getElementById('content-en').style.display = 'block';
-        event.target.classList.add('active');
+      }
+      if (btn) {
+        btn.classList.add('active');
       }
     }
   </script>
