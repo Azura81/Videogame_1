@@ -216,16 +216,63 @@ class GardenRenderer {
     const savedSkin = (typeof localStorage !== "undefined" && localStorage.getItem("koma_equipped_skin")) || "original";
     this.buildKomaModel(savedSkin);
     
-    // 10. Camera Orbit Controls & Resize Listeners
+    // 10. Camera Orbit Controls, Resize, WebGL Context Loss & Visibility Listeners
     this.setupCameraControls();
     window.addEventListener("resize", () => this.onResize());
     if (typeof ResizeObserver !== "undefined" && this.container) {
       this._resizeObserver = new ResizeObserver(() => this.onResize());
       this._resizeObserver.observe(this.container);
     }
+
+    this._rafId = null;
+    this._isPaused = false;
+    this._isContextLost = false;
+
+    if (this.renderer && this.renderer.domElement) {
+      this.renderer.domElement.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();
+        this._isContextLost = true;
+        this.pauseRenderLoop();
+        console.warn("[GardenRenderer] WebGL context lost; render loop paused.");
+      }, false);
+
+      this.renderer.domElement.addEventListener("webglcontextrestored", () => {
+        this._isContextLost = false;
+        this.onResize();
+        this.resumeRenderLoop();
+        console.log("[GardenRenderer] WebGL context restored; render loop resumed.");
+      }, false);
+    }
+
+    if (typeof document !== "undefined") {
+      this._onVisibilityChange = () => {
+        if (document.hidden) {
+          this.pauseRenderLoop();
+        } else if (!this._isContextLost) {
+          this.resumeRenderLoop();
+        }
+      };
+      document.addEventListener("visibilitychange", this._onVisibilityChange);
+    }
     
     // 11. Start Render Loop
     this.isInitialized = true;
+    this.animate();
+  }
+
+  pauseRenderLoop() {
+    this._isPaused = true;
+    if (this._rafId !== null) {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = null;
+    }
+  }
+
+  resumeRenderLoop() {
+    if (this._isContextLost) return;
+    if (!this._isPaused && this._rafId !== null) return;
+    this._isPaused = false;
+    if (this.clock) this.clock.getDelta();
     this.animate();
   }
 
@@ -3969,6 +4016,7 @@ class GardenRenderer {
           const posX = (bCoord[0] - offsetX) * this.tileSize;
           const posZ = (bCoord[1] - offsetZ) * this.tileSize;
           obj.position.set(posX, 0.45, posZ);
+          obj.scale.set(1, 1, 1);
           obj.visible = true;
           this.blockMeshes[`${bCoord[0]},${bCoord[1]}`] = {
             x: bCoord[0],
@@ -5056,7 +5104,11 @@ class GardenRenderer {
   }
 
   animate() {
-    requestAnimationFrame(() => this.animate());
+    if (this._isPaused || this._isContextLost || (typeof document !== "undefined" && document.hidden)) {
+      this._rafId = null;
+      return;
+    }
+    this._rafId = requestAnimationFrame(() => this.animate());
     
     const delta = this.clock.getDelta();
     const time = this.clock.getElapsedTime();
@@ -5576,6 +5628,44 @@ class Showroom3DViewer {
     this.komaGroup = null;
     this.komaBaseY = -0.10;
     this.clock = new THREE.Clock();
+    this.isPaused = false;
+    this._rafId = null;
+    this._isContextLost = false;
+
+    if (this.canvas) {
+      this.canvas.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();
+        this._isContextLost = true;
+        if (this._rafId !== null) {
+          cancelAnimationFrame(this._rafId);
+          this._rafId = null;
+        }
+      }, false);
+
+      this.canvas.addEventListener("webglcontextrestored", () => {
+        this._isContextLost = false;
+        this.onResize();
+        if (!this.isPaused && (typeof document === "undefined" || !document.hidden)) {
+          this.clock.getDelta();
+          this.animate();
+        }
+      }, false);
+    }
+
+    if (typeof document !== "undefined") {
+      this._onVisibilityChange = () => {
+        if (document.hidden) {
+          if (this._rafId !== null) {
+            cancelAnimationFrame(this._rafId);
+            this._rafId = null;
+          }
+        } else if (!this.isPaused && !this._isContextLost && this._rafId === null) {
+          this.clock.getDelta();
+          this.animate();
+        }
+      };
+      document.addEventListener("visibilitychange", this._onVisibilityChange);
+    }
 
     // 3D Sacred Shinto Pedestal with Glowing Cyber-Runes & Ambient Spirit Motes
     this.buildPedestal();
@@ -5908,19 +5998,70 @@ class Showroom3DViewer {
     }
   }
 
+  disposeGroup(group) {
+    if (!group) return;
+    group.traverse((child) => {
+      if (child.isMesh || child.isPoints || child.isLine) {
+        if (child.geometry && !child.geometry.userData?.isShared) {
+          child.geometry.dispose();
+        }
+        if (child.material) {
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          mats.forEach((m) => {
+            if (m && !m.userData?.isShared) {
+              m.dispose();
+            }
+          });
+        }
+      }
+    });
+  }
+
   loadSkin(skinId = "original") {
     this.currentSkinId = skinId;
     if (this.komaGroup) {
       this.scene.remove(this.komaGroup);
+      this.disposeGroup(this.komaGroup);
       this.komaGroup = null;
     }
 
     if (window.gameInstance && window.gameInstance.renderer) {
       const gRenderer = window.gameInstance.renderer;
-      const prevGroup = gRenderer.komaGroup;
-      gRenderer.buildKomaModel(skinId);
-      this.komaGroup = gRenderer.komaGroup;
-      gRenderer.komaGroup = prevGroup;
+      // Snapshot all KOMA-related state on main GardenRenderer so Showroom never mutates it
+      const savedState = {
+        currentSkinId: gRenderer.currentSkinId,
+        komaGroup: gRenderer.komaGroup,
+        komaEyes: gRenderer.komaEyes,
+        komaEarMeshes: gRenderer.komaEarMeshes,
+        komaHalo: gRenderer.komaHalo,
+        komaSpectrumGems: gRenderer.komaSpectrumGems,
+        komaPrismGroup: gRenderer.komaPrismGroup,
+        komaLight: gRenderer.komaLight,
+        komaRainbowGlow: gRenderer.komaRainbowGlow,
+        komaRainbowStrap: gRenderer.komaRainbowStrap,
+        komaShadow: gRenderer.komaShadow
+      };
+
+      try {
+        gRenderer.buildKomaModel(skinId);
+        const builtGroup = gRenderer.komaGroup;
+        if (builtGroup && gRenderer.worldGroup) {
+          gRenderer.worldGroup.remove(builtGroup);
+        }
+        this.komaGroup = builtGroup;
+      } finally {
+        gRenderer.currentSkinId = savedState.currentSkinId;
+        gRenderer.komaGroup = savedState.komaGroup;
+        gRenderer.komaEyes = savedState.komaEyes;
+        gRenderer.komaEarMeshes = savedState.komaEarMeshes;
+        gRenderer.komaHalo = savedState.komaHalo;
+        gRenderer.komaSpectrumGems = savedState.komaSpectrumGems;
+        gRenderer.komaPrismGroup = savedState.komaPrismGroup;
+        gRenderer.komaLight = savedState.komaLight;
+        gRenderer.komaRainbowGlow = savedState.komaRainbowGlow;
+        gRenderer.komaRainbowStrap = savedState.komaRainbowStrap;
+        gRenderer.komaShadow = savedState.komaShadow;
+      }
     }
 
     if (this.komaGroup) {
@@ -5928,6 +6069,23 @@ class Showroom3DViewer {
       this.komaGroup.scale.set(1.05, 1.05, 1.05);
       this.scene.add(this.komaGroup);
     }
+  }
+
+  pause() {
+    this.isPaused = true;
+    if (this._rafId !== null) {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = null;
+    }
+  }
+
+  resume() {
+    if (!this.canvas || !this.renderer || this._isContextLost) return;
+    if (!this.isPaused && this._rafId !== null) return;
+    this.isPaused = false;
+    this.clock.getDelta();
+    this.onResize();
+    this.animate();
   }
 
   buildBackgroundScenery() {
@@ -6094,7 +6252,11 @@ class Showroom3DViewer {
   }
 
   animate() {
-    requestAnimationFrame(() => this.animate());
+    if (this.isPaused || this._isContextLost || (typeof document !== "undefined" && document.hidden)) {
+      this._rafId = null;
+      return;
+    }
+    this._rafId = requestAnimationFrame(() => this.animate());
     const delta = this.clock.getDelta();
     const time = this.clock.getElapsedTime();
 

@@ -150,4 +150,47 @@ test.describe('AdMob & Monetization System', () => {
     expect(result.res).toEqual({ rewarded: false, native: true, reason: 'unavailable' });
     expect(result.overlayActive).toBe(false);
   });
+
+  test('AdManager suspends active BGM during native ads and restores it in finally', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      const mgr = window.adManager;
+      Sound.init();
+      Sound.startBgm();
+      const beforePlaying = Sound.bgmPlaying;
+
+      let duringAdPlaying = null;
+      mgr.isNative = true;
+      mgr.isInitialized = true;
+      mgr.canRequestAds = true;
+      mgr.admob = {
+        prepareRewardVideoAd: async () => {},
+        showRewardVideoAd: async () => {
+          duringAdPlaying = Sound.bgmPlaying;
+          return { type: 'stars', amount: 3 };
+        }
+      };
+
+      const res = await mgr.showRewardedAd({ title: 'Test', rewardDescription: 'Test' });
+      const afterPlaying = Sound.bgmPlaying;
+
+      // Also verify muted player stays muted after ad
+      Sound.stopBgm();
+      let duringSecondAdPlaying = null;
+      mgr.admob.showRewardVideoAd = async () => {
+        duringSecondAdPlaying = Sound.bgmPlaying;
+        throw new Error('dismissed');
+      };
+      await mgr.showRewardedAd({ title: 'Test', rewardDescription: 'Test' });
+      const afterMutedAdPlaying = Sound.bgmPlaying;
+
+      return { beforePlaying, duringAdPlaying, afterPlaying, res, duringSecondAdPlaying, afterMutedAdPlaying };
+    });
+
+    expect(result.beforePlaying).toBe(true);
+    expect(result.duringAdPlaying).toBe(false);
+    expect(result.afterPlaying).toBe(true);
+    expect(result.res).toEqual({ rewarded: true, native: true });
+    expect(result.duringSecondAdPlaying).toBe(false);
+    expect(result.afterMutedAdPlaying).toBe(false);
+  });
 });

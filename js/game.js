@@ -888,7 +888,8 @@ class GameEngine {
     if (this.dom.btnHomeAudioMusic) {
       this.dom.btnHomeAudioMusic.addEventListener("click", () => {
         this.triggerHaptic(15);
-        Sound.toggleMusic();
+        Sound.init();
+        Sound.toggleBgm();
         this.updateAudioButtons();
       });
     }
@@ -896,7 +897,8 @@ class GameEngine {
     if (this.dom.btnHomeAudioSound) {
       this.dom.btnHomeAudioSound.addEventListener("click", () => {
         this.triggerHaptic(15);
-        Sound.toggleSound();
+        Sound.init();
+        Sound.toggleSfx();
         this.updateAudioButtons();
       });
     }
@@ -1853,6 +1855,9 @@ class GameEngine {
     if (this.renderer && typeof this.renderer.enterHomeScreenMode === "function") {
       this.renderer.enterHomeScreenMode();
     }
+    if (typeof window !== "undefined" && window.showroomViewer && typeof window.showroomViewer.resume === "function") {
+      window.showroomViewer.resume();
+    }
     this.syncAdBannerVisibility();
   }
 
@@ -1865,6 +1870,9 @@ class GameEngine {
     }
     if (this.renderer && typeof this.renderer.exitHomeScreenMode === "function") {
       this.renderer.exitHomeScreenMode();
+    }
+    if (typeof window !== "undefined" && window.showroomViewer && typeof window.showroomViewer.pause === "function") {
+      window.showroomViewer.pause();
     }
     this.syncAdBannerVisibility();
   }

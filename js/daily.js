@@ -157,11 +157,71 @@
     return walls;
   }
 
+  function isEnglish() {
+    return typeof I18N !== "undefined" && I18N.getLanguage() === "en";
+  }
+
+  function transformLevelSymmetry(lvl, rotSteps, mirrorX) {
+    const w = lvl.w;
+    const h = lvl.h;
+    if (w !== h) return lvl;
+
+    const flipDir = { N: "N", S: "S", E: "W", W: "E" };
+    const rotDirCW = { N: "E", E: "S", S: "W", W: "N" };
+
+    const transformPoint = (x, y) => {
+      let nx = mirrorX ? (w - 1 - x) : x;
+      let ny = y;
+      for (let r = 0; r < rotSteps; r++) {
+        const tmp = nx;
+        nx = h - 1 - ny;
+        ny = tmp;
+      }
+      return [nx, ny];
+    };
+
+    const transformDir = (d) => {
+      let nd = mirrorX ? (flipDir[d] || d) : d;
+      for (let r = 0; r < rotSteps; r++) {
+        nd = rotDirCW[nd] || nd;
+      }
+      return nd;
+    };
+
+    const [sx, sy] = transformPoint(lvl.s[0], lvl.s[1]);
+    const [gx, gy] = transformPoint(lvl.g[0], lvl.g[1]);
+
+    return {
+      ...lvl,
+      s: [sx, sy, transformDir(lvl.s[2])],
+      g: [gx, gy],
+      orbs: (lvl.orbs || []).map(([x, y]) => transformPoint(x, y)),
+      sw: (lvl.sw || []).map(([x, y, col]) => {
+        const [tx, ty] = transformPoint(x, y);
+        return [tx, ty, col];
+      }),
+      gates: (lvl.gates || []).map(([x, y, col]) => {
+        const [tx, ty] = transformPoint(x, y);
+        return [tx, ty, col];
+      }),
+      portals: (lvl.portals || []).map(([x, y]) => transformPoint(x, y)),
+      winds: (lvl.winds || []).map(([x, y, d]) => {
+        const [tx, ty] = transformPoint(x, y);
+        return [tx, ty, transformDir(d)];
+      }),
+      walls: (lvl.walls || []).map(([x, y]) => transformPoint(x, y))
+    };
+  }
+
   function generateDailyLevel(dateStr) {
     const seed = dateToSeed(dateStr);
     const dateObj = new Date(dateStr + "T12:00:00");
     const dayOfWeek = dateObj.getDay(); // 0 = Sunday, 1 = Monday, ...
     const rng = mulberry32(seed);
+    const en = isEnglish();
+    const weekdayNamesDe = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+    const weekdayNamesEn = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const weekdayLabel = en ? weekdayNamesEn[dayOfWeek] : weekdayNamesDe[dayOfWeek];
 
     const w = 7, h = 7;
     const baseWalls = buildOuterWalls(w, h);
@@ -296,12 +356,27 @@
       })
     ];
 
-    // Pick archetype matching day of week
-    const archetypeFn = archetypes[dayOfWeek] || archetypes[0];
-    const lvl = archetypeFn();
+    // Use seeded RNG to rotate archetype & apply 2D grid symmetry (rotation/mirror)
+    // so daily puzzles do not repeat 1:1 every week while staying deterministic per date
+    const archetypeOffset = Math.floor(rng() * archetypes.length);
+    const archetypeIdx = (dayOfWeek + archetypeOffset) % archetypes.length;
+    const rotSteps = Math.floor(rng() * 4);
+    const mirrorX = rng() >= 0.5;
 
-    // Verify solvability with BFS solver
-    const sol = solveLevel(lvl);
+    const baseLvl = (archetypes[archetypeIdx] || archetypes[0])();
+    let lvl = transformLevelSymmetry(baseLvl, rotSteps, mirrorX);
+
+    // Keep chapter weekday label aligned with the actual calendar date & language
+    lvl.c = en
+      ? `Daily Shrine Trial · ${weekdayLabel}`
+      : `Tägliche Schreinprüfung · ${weekdayLabel}`;
+
+    // Verify solvability with BFS solver (fallback to untransformed archetype if ever needed)
+    let sol = solveLevel(lvl);
+    if (!sol || !sol.solved) {
+      lvl = { ...baseLvl, c: lvl.c };
+      sol = solveLevel(lvl);
+    }
     lvl.solverSolution = sol;
     lvl.solution = sol.path;
     lvl.limit = Math.max(18, Math.min(32, sol.steps + 2));
@@ -359,7 +434,8 @@
         const parts = dateStr.split("-").map(Number);
         const d = new Date(parts[0], parts[1] - 1, parts[2]);
         const options = { weekday: "long", day: "numeric", month: "long", year: "numeric" };
-        return d.toLocaleDateString("de-DE", options);
+        const locale = isEnglish() ? "en-US" : "de-DE";
+        return d.toLocaleDateString(locale, options);
       } catch (e) {
         return dateStr;
       }
@@ -429,7 +505,9 @@
       monday.setDate(now.getDate() - dayOfWeek);
 
       const days = [];
-      const dayLabels = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+      const dayLabels = isEnglish()
+        ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        : ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
       for (let i = 0; i < 7; i++) {
         const d = new Date(monday);
         d.setDate(monday.getDate() + i);
@@ -526,7 +604,7 @@
               <div class="stamp-icon-circle">
                 ${stampContent}
               </div>
-              <div class="stamp-date-label">${d.dayNum}.</div>
+              <div class="stamp-date-label">${isEn ? d.dayNum : `${d.dayNum}.`}</div>
             </div>
           `;
         }).join("");

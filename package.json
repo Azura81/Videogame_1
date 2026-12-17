@@ -8,7 +8,7 @@
     "build": "node scripts/build_app.js",
     "preview": "vite preview",
     "test": "playwright test",
-    "build:ios": "node scripts/build_app.js && npx cap sync ios",
+    "build:ios": "node scripts/build_app.js --native && npx cap sync ios",
     "open:ios": "cap open ios"
   },
   "keywords": [

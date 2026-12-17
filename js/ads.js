@@ -134,6 +134,91 @@ class AdManager {
     return false;
   }
 
+  getSoundEngine() {
+    if (typeof Sound !== "undefined" && Sound) return Sound;
+    if (typeof window !== "undefined" && window.Sound) return window.Sound;
+    return null;
+  }
+
+  /**
+   * Temporarily suspends game audio & BGM while a full-screen ad is showing
+   * without overwriting the player's saved localStorage audio preferences.
+   */
+  suspendGameAudioForAd() {
+    const snd = this.getSoundEngine();
+    if (!snd) {
+      return null;
+    }
+    const snapshot = {
+      wasMasterMuted: Boolean(snd.masterMuted),
+      wasSfxMuted: Boolean(snd.sfxMuted),
+      wasBgmPlaying: Boolean(snd.bgmPlaying),
+      wasBgmEnabled: Boolean(snd.bgmEnabled)
+    };
+
+    try {
+      if (snd.schedulerTimer) {
+        clearInterval(snd.schedulerTimer);
+        snd.schedulerTimer = null;
+      }
+      snd.bgmPlaying = false;
+      if (snd.ctx) {
+        const now = snd.ctx.currentTime;
+        if (snd.bgmGain) {
+          snd.bgmGain.gain.cancelScheduledValues(0);
+          snd.bgmGain.gain.setValueAtTime(0, now);
+        }
+        if (snd.sfxGain) {
+          snd.sfxGain.gain.cancelScheduledValues(0);
+          snd.sfxGain.gain.setValueAtTime(0, now);
+        }
+      }
+      if (typeof snd.killActiveBgmNodes === "function") {
+        snd.killActiveBgmNodes();
+      }
+      if (snd.ctx && snd.ctx.state === "running" && typeof snd.ctx.suspend === "function") {
+        snd.ctx.suspend().catch(() => {});
+      }
+    } catch (e) {
+      console.warn("[AdMob] Suspend audio notice:", e);
+    }
+
+    return snapshot;
+  }
+
+  /**
+   * Restores game audio & BGM state captured before an ad was displayed.
+   */
+  resumeGameAudioAfterAd(snapshot) {
+    const snd = this.getSoundEngine();
+    if (!snapshot || !snd) {
+      return;
+    }
+    try {
+      snd.masterMuted = snapshot.wasMasterMuted;
+      snd.sfxMuted = snapshot.wasSfxMuted;
+      snd.bgmEnabled = snapshot.wasBgmEnabled;
+
+      if (snd.ctx && snd.ctx.state === "suspended" && typeof snd.ctx.resume === "function") {
+        snd.ctx.resume().catch(() => {});
+      }
+      if (snd.ctx && snd.sfxGain) {
+        const isMuted = typeof snd.isSfxMuted === "function" ? snd.isSfxMuted() : (snd.masterMuted || snd.sfxMuted);
+        snd.sfxGain.gain.cancelScheduledValues(0);
+        snd.sfxGain.gain.setValueAtTime(isMuted ? 0 : (snd.sfxVolume ?? 1.0), snd.ctx.currentTime);
+      }
+
+      if (snapshot.wasBgmPlaying && !snapshot.wasMasterMuted && typeof snd.startBgm === "function") {
+        snd.startBgm();
+      } else if (snd.ctx && snd.bgmGain) {
+        snd.bgmGain.gain.cancelScheduledValues(0);
+        snd.bgmGain.gain.setValueAtTime(0, snd.ctx.currentTime);
+      }
+    } catch (e) {
+      console.warn("[AdMob] Resume audio notice:", e);
+    }
+  }
+
   /**
    * Show a Rewarded Video Ad.
    * On native platform: launches AdMob rewarded video (no simulated test fallback).
@@ -149,10 +234,12 @@ class AdManager {
       if (!this.admob || !this.canRequestAds) {
         return { rewarded: false, native: true, reason: "unavailable" };
       }
+      let audioSnapshot = null;
       try {
         const adId = this.adUnits.ios.rewarded;
         const isTestUnit = adId.includes("3940256099942544");
         await this.admob.prepareRewardVideoAd({ adId, isTesting: isTestUnit });
+        audioSnapshot = this.suspendGameAudioForAd();
         const rewardItem = await this.admob.showRewardVideoAd();
         if (rewardItem) {
           this.levelsSinceLastInterstitial = 0;
@@ -163,16 +250,27 @@ class AdManager {
       } catch (e) {
         console.warn("[AdMob] Native rewarded ad unavailable or closed:", e);
         return { rewarded: false, native: true, reason: "unavailable" };
+      } finally {
+        if (audioSnapshot) {
+          this.resumeGameAudioAfterAd(audioSnapshot);
+        }
       }
     }
 
     // 2. Web & Playwright Test Environment Fallback
-    const res = await this.showSimulatedVideoModal({ title, rewardDescription });
-    if (res && res.rewarded) {
-      this.levelsSinceLastInterstitial = 0;
-      this.lastInterstitialTime = Date.now();
+    const audioSnapshot = this.suspendGameAudioForAd();
+    try {
+      const res = await this.showSimulatedVideoModal({ title, rewardDescription });
+      if (res && res.rewarded) {
+        this.levelsSinceLastInterstitial = 0;
+        this.lastInterstitialTime = Date.now();
+      }
+      return res;
+    } finally {
+      if (audioSnapshot) {
+        this.resumeGameAudioAfterAd(audioSnapshot);
+      }
     }
-    return res;
   }
 
   /**
@@ -280,10 +378,12 @@ class AdManager {
       if (!this.admob || !this.canRequestAds) {
         return { shown: false, native: true, reason: "unavailable" };
       }
+      let audioSnapshot = null;
       try {
         const adId = this.adUnits.ios.interstitial;
         const isTestUnit = adId.includes("3940256099942544");
         await this.admob.prepareInterstitial({ adId, isTesting: isTestUnit });
+        audioSnapshot = this.suspendGameAudioForAd();
         await this.admob.showInterstitial();
         this.hasShownFirstInterstitial = true;
         this.levelsSinceLastInterstitial = 0;
@@ -292,6 +392,10 @@ class AdManager {
       } catch (e) {
         console.warn("[AdMob] Interstitial notice:", e);
         return { shown: false, native: true, reason: "unavailable" };
+      } finally {
+        if (audioSnapshot) {
+          this.resumeGameAudioAfterAd(audioSnapshot);
+        }
       }
     }
 

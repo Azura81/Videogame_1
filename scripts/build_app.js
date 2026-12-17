@@ -2,7 +2,12 @@ const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 
-console.log('--- Building Spirit Delivery for Production / Capacitor ---');
+const isNativeBuild =
+  process.argv.includes('--native') ||
+  process.env.CAPACITOR_BUILD === '1' ||
+  process.env.CAPACITOR_BUILD === 'true';
+
+console.log(`--- Building Spirit Delivery (${isNativeBuild ? 'Native Capacitor' : 'Web Production'}) ---`);
 
 // 1. Run Vite build to compile HTML & CSS
 const localVite = path.join(__dirname, '..', 'node_modules', '.bin', 'vite');
@@ -35,7 +40,10 @@ function copyDirSync(src, dest) {
 copyDirSync(path.join(__dirname, '..', 'js'), path.join(distDir, 'js'));
 copyDirSync(path.join(__dirname, '..', 'icons'), path.join(distDir, 'icons'));
 
-const rootFiles = ['manifest.json', 'sw.js', 'shrine_texture.jpg', 'qr.html', 'qrcode.png', 'privacy.html', 'app-ads.txt'];
+const sharedRootFiles = ['manifest.json', 'shrine_texture.jpg', 'privacy.html'];
+const webOnlyRootFiles = ['sw.js', 'qr.html', 'qrcode.png', 'app-ads.txt'];
+const rootFiles = isNativeBuild ? sharedRootFiles : [...sharedRootFiles, ...webOnlyRootFiles];
+
 for (const file of rootFiles) {
   const src = path.join(__dirname, '..', file);
   if (fs.existsSync(src)) {
@@ -43,4 +51,6 @@ for (const file of rootFiles) {
   }
 }
 
-console.log('✅ Dist build complete! All runtime scripts and assets are packaged in dist/.');
+console.log(
+  `✅ Dist build complete (${isNativeBuild ? 'native bundle, web-only files excluded' : 'full web bundle'}) in dist/.`
+);

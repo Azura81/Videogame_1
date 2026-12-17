@@ -16,14 +16,18 @@
 
   const STORAGE_KEY = "koma_tower_save_v1";
 
+  const isEnglish = () => typeof I18N !== "undefined" && I18N.getLanguage() === "en";
+
   // --- Blessings Definition Pool ---
   const BLESSINGS_POOL = [
     {
       id: "heal_lantern",
       name: "Heilige Schrein-Flamme",
+      nameEn: "Sacred Shrine Flame",
       icon: "🏮",
       iconKey: "lantern",
       desc: "Entzündet 1 erloschene Laterne neu (bis max. 3 Leben).",
+      descEn: "Relights 1 extinguished lantern (up to max. 3 lives).",
       apply: (mgr) => {
         if (mgr.lanterns < mgr.maxLanterns) {
           mgr.lanterns = Math.min(mgr.maxLanterns, mgr.lanterns + 1);
@@ -35,9 +39,11 @@
     {
       id: "spirit_amulet",
       name: "Schutz-Amulett der Kitsune",
+      nameEn: "Kitsune Protection Amulet",
       icon: "🌸",
       iconKey: "amulet",
       desc: "Das Amulett zerbricht beim nächsten Fehler und rettet eine Laterne.",
+      descEn: "Shatters on your next mistake and saves a spirit lantern.",
       apply: (mgr) => {
         mgr.amuletActive = true;
       }
@@ -45,9 +51,11 @@
     {
       id: "expand_queue",
       name: "Schriftrolle der Weitsicht",
+      nameEn: "Scroll of Foresight",
       icon: "📜",
       iconKey: "scroll",
       desc: "+3 zusätzliche Befehls-Slots im Plan für den restlichen Run.",
+      descEn: "+3 extra command slots in your plan for the rest of this run.",
       apply: (mgr) => {
         mgr.extraSlots += 3;
       }
@@ -55,9 +63,11 @@
     {
       id: "camera_insight",
       name: "Kitsune-Weitsicht",
+      nameEn: "Kitsune Insight",
       icon: "👁️",
       iconKey: "camera",
       desc: "+2 freie Kameraschwenker auf jeder kommenden Etage.",
+      descEn: "+2 free camera rotations on every upcoming floor.",
       apply: (mgr) => {
         mgr.extraCredits += 2;
       }
@@ -65,14 +75,25 @@
     {
       id: "celestial_favour",
       name: "Göttliche Gunst",
+      nameEn: "Celestial Favor",
       icon: "✨",
       iconKey: "sparkle",
       desc: "+500 himmlische Bonuspunkte für deinen Turm-Rang.",
+      descEn: "+500 celestial bonus points toward your Tower rank.",
       apply: (mgr) => {
         mgr.score += 500;
       }
     }
   ];
+
+  function localizeBlessing(b) {
+    const en = isEnglish();
+    return {
+      ...b,
+      name: en ? b.nameEn : b.name,
+      desc: en ? b.descEn : b.desc
+    };
+  }
 
   class TowerManager {
     constructor() {
@@ -658,13 +679,24 @@
           innerWalls.push(tile);
         }
 
+        const en = isEnglish();
         const candidate = {
-          n: isBossFloor ? `Große Schrein-Pforte · Ebene ${floor}` : `Turm-Ebene ${floor}`,
-          c: isBossFloor ? `Turm-Meilenstein · Prüfung ${floor}` : `Turm der 100 Prüfungen`,
-          t: `Ebene ${floor} · ${isBossFloor ? "Boss-Pforte" : "Aufstieg"}`,
+          n: isBossFloor
+            ? (en ? `Grand Shrine Gate · Floor ${floor}` : `Große Schrein-Pforte · Ebene ${floor}`)
+            : (en ? `Tower Floor ${floor}` : `Turm-Ebene ${floor}`),
+          c: isBossFloor
+            ? (en ? `Tower Milestone · Trial ${floor}` : `Turm-Meilenstein · Prüfung ${floor}`)
+            : (en ? `Tower of 100 Trials` : `Turm der 100 Prüfungen`),
+          t: en
+            ? `Floor ${floor} · ${isBossFloor ? "Boss Gate" : "Ascent"}`
+            : `Ebene ${floor} · ${isBossFloor ? "Boss-Pforte" : "Aufstieg"}`,
           d: isBossFloor
-            ? `Meilenstein-Prüfung! Alle heiligen Schrein-Mechaniken fordern höchste Konzentration.`
-            : `Erklimme Ebene ${floor} des Turms der 100 Prüfungen. Plane den Weg zum Torii.`,
+            ? (en
+              ? `Milestone Trial! All sacred shrine mechanics demand maximum focus.`
+              : `Meilenstein-Prüfung! Alle heiligen Schrein-Mechaniken fordern höchste Konzentration.`)
+            : (en
+              ? `Ascend Floor ${floor} of the Tower of 100 Trials. Plan your path to the Torii.`
+              : `Erklimme Ebene ${floor} des Turms der 100 Prüfungen. Plane den Weg zum Torii.`),
           w, h,
           s, g,
           sw, gates,
@@ -727,13 +759,22 @@
       }
 
       // Guaranteed fallback if all random candidates were exhausted
+      const enFallback = isEnglish();
       const fallbackS = [1, h - 2, "N"];
       const fallbackG = [w - 2, 1];
       const fallbackLvl = {
-        n: isBossFloor ? `Große Schrein-Pforte · Ebene ${floor}` : `Turm-Ebene ${floor}`,
-        c: isBossFloor ? `Turm-Meilenstein · Prüfung ${floor}` : `Turm der 100 Prüfungen`,
-        t: `Ebene ${floor} · ${isBossFloor ? "Boss-Pforte" : "Aufstieg"}`,
-        d: `Erklimme Ebene ${floor} des Turms der 100 Prüfungen. Plane den Weg zum Torii.`,
+        n: isBossFloor
+          ? (enFallback ? `Grand Shrine Gate · Floor ${floor}` : `Große Schrein-Pforte · Ebene ${floor}`)
+          : (enFallback ? `Tower Floor ${floor}` : `Turm-Ebene ${floor}`),
+        c: isBossFloor
+          ? (enFallback ? `Tower Milestone · Trial ${floor}` : `Turm-Meilenstein · Prüfung ${floor}`)
+          : (enFallback ? `Tower of 100 Trials` : `Turm der 100 Prüfungen`),
+        t: enFallback
+          ? `Floor ${floor} · ${isBossFloor ? "Boss Gate" : "Ascent"}`
+          : `Ebene ${floor} · ${isBossFloor ? "Boss-Pforte" : "Aufstieg"}`,
+        d: enFallback
+          ? `Ascend Floor ${floor} of the Tower of 100 Trials. Plan your path to the Torii.`
+          : `Erklimme Ebene ${floor} des Turms der 100 Prüfungen. Plane den Weg zum Torii.`,
         w, h,
         s: fallbackS,
         g: fallbackG,
@@ -879,7 +920,7 @@
      * Picks 3 distinct random blessings from BLESSINGS_POOL
      */
     pickRandomBlessings(count = 3) {
-      const pool = [...BLESSINGS_POOL];
+      const pool = BLESSINGS_POOL.map(localizeBlessing);
       // Shuffle
       for (let i = pool.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -894,8 +935,9 @@
     chooseBlessing(blessingId) {
       const blessing = BLESSINGS_POOL.find(b => b.id === blessingId);
       if (blessing) {
+        const localized = localizeBlessing(blessing);
         blessing.apply(this);
-        this.blessings.push(blessing.name);
+        this.blessings.push(localized.name);
       }
       this.pendingAltarChoices = [];
       this.floor += 1;
@@ -1007,7 +1049,7 @@
           const lanternIcon = typeof KOMA_ICONS !== "undefined"
             ? KOMA_ICONS.lantern(18, lit, lit ? "#ff5533" : "rgba(255,255,255,0.25)")
             : `🏮`;
-          html += `<span class="tower-lantern ${lit ? "lit" : "unlit"}" title="${lit ? "Laterne leuchtet" : "Laterne erloschen"}">${lanternIcon}</span>`;
+          html += `<span class="tower-lantern ${lit ? "lit" : "unlit"}" title="${lit ? (isEn ? "Lantern lit" : "Laterne leuchtet") : (isEn ? "Lantern extinguished" : "Laterne erloschen")}">${lanternIcon}</span>`;
         }
         hudLanterns.innerHTML = html;
       }
@@ -1030,7 +1072,7 @@
 
       const hudScore = document.getElementById("towerHudScore");
       if (hudScore) {
-        hudScore.textContent = `${this.score} Pkt.`;
+        hudScore.textContent = isEn ? `${this.score} pts` : `${this.score} Pkt.`;
       }
     }
   }

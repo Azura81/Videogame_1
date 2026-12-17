@@ -151,14 +151,29 @@ platform :ios do
       end
     end
 
+    review_contact_email = ENV["REVIEW_CONTACT_EMAIL"].to_s.strip
+    review_contact_first_name = ENV["REVIEW_CONTACT_FIRST_NAME"].to_s.strip
+    review_contact_last_name = ENV["REVIEW_CONTACT_LAST_NAME"].to_s.strip
+    review_contact_phone = ENV["REVIEW_CONTACT_PHONE"].to_s.strip
+
+    missing_review_vars = []
+    missing_review_vars << "REVIEW_CONTACT_EMAIL" if review_contact_email.empty?
+    missing_review_vars << "REVIEW_CONTACT_FIRST_NAME" if review_contact_first_name.empty?
+    missing_review_vars << "REVIEW_CONTACT_LAST_NAME" if review_contact_last_name.empty?
+    missing_review_vars << "REVIEW_CONTACT_PHONE" if review_contact_phone.empty?
+
+    unless missing_review_vars.empty?
+      UI.important("Optional beta review contact env vars not set (#{missing_review_vars.join(', ')}). Falling back to existing App Store Connect review contact settings.")
+    end
+
     review_info = {
-      contact_email: "max.rietsch@gmail.com",
-      contact_first_name: "Max",
-      contact_last_name: "Rietsch",
-      contact_phone: "+4915112345678",
       demo_account_required: false,
       notes: "Spirit Delivery is a 3D puzzle game. No login or account is required to play."
     }
+    review_info[:contact_email] = review_contact_email unless review_contact_email.empty?
+    review_info[:contact_first_name] = review_contact_first_name unless review_contact_first_name.empty?
+    review_info[:contact_last_name] = review_contact_last_name unless review_contact_last_name.empty?
+    review_info[:contact_phone] = review_contact_phone unless review_contact_phone.empty?
     changelog_text = "40 new Autumn Levels (Momiji theme & patrolling shrine ghosts), Momiji Kitsune autumn skin with 3D maple leaf accessory, pure SVG vector icons, and progressive difficulty tuning."
 
     if already_uploaded && api_key
