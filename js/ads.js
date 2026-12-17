@@ -8,18 +8,16 @@ class AdManager {
     this.admob = null;
     this.isInitialized = false;
 
-    // Official Google AdMob Publisher ID & Ad Units
-    // Hinweis: Sobald du in AdMob eine eigene Banner-Anzeigenblock-ID erstellt hast,
-    // ersetze den Banner-String durch "ca-app-pub-4915881301731685/DEINE_BANNER_ID".
+    // Official Google AdMob Publisher ID & Live Ad Units
     this.publisherId = "ca-app-pub-4915881301731685";
     this.adUnits = {
       ios: {
-        banner: "ca-app-pub-3940256099942544/2934735716",
+        banner: "ca-app-pub-4915881301731685/8889459283",
         rewarded: "ca-app-pub-4915881301731685/2652522912",
         interstitial: "ca-app-pub-4915881301731685/7800993537"
       },
       android: {
-        banner: "ca-app-pub-3940256099942544/6300978111",
+        banner: "ca-app-pub-4915881301731685/8889459283",
         rewarded: "ca-app-pub-4915881301731685/2652522912",
         interstitial: "ca-app-pub-4915881301731685/7800993537"
       }
@@ -31,38 +29,126 @@ class AdManager {
     this.lastInterstitialTime = 0;
     this.minInterstitialIntervalMs = 180000; // 3 Minuten Mindestabstand
     this.isBannerVisible = false;
+    this.canRequestAds = true;
+    this.privacyOptionsRequired = false;
+    this._initPromise = null;
   }
 
   async init() {
     if (this.isInitialized) return;
+    if (this._initPromise) return this._initPromise;
 
-    if (this.isNative && window.Capacitor?.Plugins?.AdMob) {
-      this.admob = window.Capacitor.Plugins.AdMob;
+    this._initPromise = (async () => {
+      if (this.isNative && window.Capacitor?.Plugins?.AdMob) {
+        this.admob = window.Capacitor.Plugins.AdMob;
+
+        // 1. Google UMP Consent (GDPR / EEA / UK)
+        try {
+          if (typeof this.admob.requestConsentInfo === "function") {
+            let consentInfo = await this.admob.requestConsentInfo({
+              tagForUnderAgeOfConsent: false
+            });
+
+            if (
+              consentInfo &&
+              consentInfo.isConsentFormAvailable &&
+              consentInfo.status === "REQUIRED" &&
+              typeof this.admob.showConsentForm === "function"
+            ) {
+              const formResult = await this.admob.showConsentForm();
+              if (formResult) {
+                consentInfo = { ...consentInfo, ...formResult };
+              }
+            }
+
+            if (consentInfo) {
+              if (typeof consentInfo.canRequestAds === "boolean") {
+                this.canRequestAds = consentInfo.canRequestAds;
+              }
+              this.privacyOptionsRequired =
+                consentInfo.privacyOptionsRequirementStatus === "REQUIRED";
+            }
+          }
+        } catch (err) {
+          console.warn("[AdMob] UMP consent notice:", err);
+        }
+
+        // 2. Apple App Tracking Transparency (iOS 14+)
+        try {
+          if (typeof this.admob.trackingAuthorizationStatus === "function") {
+            const tracking = await this.admob.trackingAuthorizationStatus();
+            if (
+              tracking &&
+              tracking.status === "notDetermined" &&
+              typeof this.admob.requestTrackingAuthorization === "function"
+            ) {
+              await this.admob.requestTrackingAuthorization();
+            }
+          }
+        } catch (err) {
+          console.warn("[AdMob] ATT authorization notice:", err);
+        }
+
+        // 3. Initialize Google Mobile Ads SDK (Production, Family-Safe General rating)
+        try {
+          await this.admob.initialize({
+            initializeForTesting: false,
+            maxAdContentRating: "General"
+          });
+          console.log("[AdMob] Native SDK initialized successfully.");
+        } catch (err) {
+          console.warn("[AdMob] Initialization notice:", err);
+        }
+      }
+
+      this.isInitialized = true;
+    })();
+
+    return this._initPromise;
+  }
+
+  isPrivacyOptionsRequired() {
+    return Boolean(this.isNative && this.privacyOptionsRequired);
+  }
+
+  async openPrivacyOptions() {
+    await this.init();
+    if (this.isNative && this.admob && typeof this.admob.showPrivacyOptionsForm === "function") {
       try {
-        await this.admob.initialize({
-          requestTrackingAuthorization: true,
-          initializeForTesting: false
-        });
-        console.log("[AdMob] Native SDK initialized successfully.");
+        await this.admob.showPrivacyOptionsForm();
+        if (typeof this.admob.requestConsentInfo === "function") {
+          const updated = await this.admob.requestConsentInfo({ tagForUnderAgeOfConsent: false });
+          if (updated) {
+            if (typeof updated.canRequestAds === "boolean") {
+              this.canRequestAds = updated.canRequestAds;
+            }
+            this.privacyOptionsRequired =
+              updated.privacyOptionsRequirementStatus === "REQUIRED";
+          }
+        }
+        return true;
       } catch (err) {
-        console.warn("[AdMob] Initialization notice:", err);
+        console.warn("[AdMob] Privacy options form notice:", err);
       }
     }
-    this.isInitialized = true;
+    return false;
   }
 
   /**
    * Show a Rewarded Video Ad.
-   * On native platform: launches AdMob rewarded video.
-   * On web or fallback: displays interactive simulated video modal.
+   * On native platform: launches AdMob rewarded video (no simulated test fallback).
+   * On web or test environment: displays interactive simulated video modal.
    * @param {Object} options - { title: string, rewardDescription: string }
-   * @returns {Promise<{ rewarded: boolean }>}
+   * @returns {Promise<{ rewarded: boolean, native?: boolean, reason?: string }>}
    */
   async showRewardedAd({ title = "Belohnungs-Video", rewardDescription = "Bonus freischalten" } = {}) {
     await this.init();
 
-    // 1. Native AdMob
-    if (this.isNative && this.admob) {
+    // 1. Native AdMob (iOS / Android) — never fall back to simulated test modal
+    if (this.isNative) {
+      if (!this.admob || !this.canRequestAds) {
+        return { rewarded: false, native: true, reason: "unavailable" };
+      }
       try {
         const adId = this.adUnits.ios.rewarded;
         const isTestUnit = adId.includes("3940256099942544");
@@ -71,14 +157,16 @@ class AdManager {
         if (rewardItem) {
           this.levelsSinceLastInterstitial = 0;
           this.lastInterstitialTime = Date.now();
-          return { rewarded: true };
+          return { rewarded: true, native: true };
         }
+        return { rewarded: false, native: true, reason: "dismissed" };
       } catch (e) {
-        console.warn("[AdMob] Native rewarded ad failed or closed, falling back to simulated modal:", e);
+        console.warn("[AdMob] Native rewarded ad unavailable or closed:", e);
+        return { rewarded: false, native: true, reason: "unavailable" };
       }
     }
 
-    // 2. Web & Test Environment Fallback
+    // 2. Web & Playwright Test Environment Fallback
     const res = await this.showSimulatedVideoModal({ title, rewardDescription });
     if (res && res.rewarded) {
       this.levelsSinceLastInterstitial = 0;
@@ -103,20 +191,21 @@ class AdManager {
   }
 
   async showBannerAd() {
-    if (typeof document !== "undefined" && document.body) {
-      document.body.classList.add("has-banner-ad");
-    }
-    if (this.isBannerVisible) return;
-    this.isBannerVisible = true;
+    if (this.isNative) {
+      if (this.isBannerVisible) return;
+      await this.init();
+      if (!this.admob || !this.canRequestAds || typeof this.admob.showBanner !== "function") {
+        return;
+      }
 
-    await this.init();
-    if (this.isNative && this.admob && typeof this.admob.showBanner === "function") {
+      if (typeof document !== "undefined" && document.body) {
+        document.body.classList.add("native-banner-active", "has-banner-ad");
+      }
+      this.isBannerVisible = true;
+
       try {
         const adId = this.adUnits.ios.banner;
         const isTestUnit = adId.includes("3940256099942544");
-        if (typeof document !== "undefined" && document.body) {
-          document.body.classList.add("native-banner-active");
-        }
         await this.admob.showBanner({
           adId,
           adSize: "ADAPTIVE_BANNER",
@@ -126,8 +215,21 @@ class AdManager {
         });
       } catch (e) {
         console.warn("[AdMob] Banner notice:", e);
+        this.isBannerVisible = false;
+        if (typeof document !== "undefined" && document.body) {
+          document.body.classList.remove("has-banner-ad", "native-banner-active");
+        }
       }
+      return;
     }
+
+    // Web layout reservation
+    if (typeof document !== "undefined" && document.body) {
+      document.body.classList.add("has-banner-ad");
+    }
+    if (this.isBannerVisible) return;
+    this.isBannerVisible = true;
+    await this.init();
   }
 
   async hideBannerAd() {
@@ -151,7 +253,7 @@ class AdManager {
    * - Never shown in Levels 1-9 (only starts at Level 10+)
    * - Triggered on Level 10 and then every 4 completed levels (e.g. 10, 14, 18, 22...)
    * - Respects a 3-minute minimum cooldown between interstitials/rewarded ads
-   * @param {number} completedLevelNumber - 1-based level number (1..60)
+   * @param {number} completedLevelNumber - 1-based level number (1..100)
    */
   async showInterstitialAd(completedLevelNumber = 0) {
     if (completedLevelNumber < 10) {
@@ -173,22 +275,29 @@ class AdManager {
       return { shown: false, reason: "cooldown" };
     }
 
-    this.hasShownFirstInterstitial = true;
-    this.levelsSinceLastInterstitial = 0;
-    this.lastInterstitialTime = now;
-
     await this.init();
-    if (this.isNative && this.admob) {
+    if (this.isNative) {
+      if (!this.admob || !this.canRequestAds) {
+        return { shown: false, native: true, reason: "unavailable" };
+      }
       try {
         const adId = this.adUnits.ios.interstitial;
         const isTestUnit = adId.includes("3940256099942544");
         await this.admob.prepareInterstitial({ adId, isTesting: isTestUnit });
         await this.admob.showInterstitial();
+        this.hasShownFirstInterstitial = true;
+        this.levelsSinceLastInterstitial = 0;
+        this.lastInterstitialTime = Date.now();
         return { shown: true, native: true };
       } catch (e) {
         console.warn("[AdMob] Interstitial notice:", e);
+        return { shown: false, native: true, reason: "unavailable" };
       }
     }
+
+    this.hasShownFirstInterstitial = true;
+    this.levelsSinceLastInterstitial = 0;
+    this.lastInterstitialTime = now;
     return { shown: true, native: false };
   }
 

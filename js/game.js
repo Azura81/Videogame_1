@@ -200,6 +200,7 @@ class GameEngine {
       modalPrivacy: document.getElementById("modalPrivacy"),
       btnClosePrivacy: document.getElementById("btnClosePrivacy"),
       btnDismissPrivacy: document.getElementById("btnDismissPrivacy"),
+      btnAdPrivacyOptions: document.getElementById("btnAdPrivacyOptions"),
       btnSkins: document.getElementById("btnSkins"),
       modalSkins: document.getElementById("modalSkins"),
       btnCloseSkins: document.getElementById("btnCloseSkins"),
@@ -672,6 +673,9 @@ class GameEngine {
               this.loadTowerFloor(TowerTrial.getCurrentLevel());
             }
             this.showNetworkToast("1 Laterne neu entzündet! Dein Aufstieg geht weiter.");
+          } else if (res && res.reason === "unavailable") {
+            const msg = typeof I18N !== "undefined" ? I18N.t("ad_unavailable_toast") : "Aktuell ist keine Anzeige verfügbar. Bitte versuche es gleich erneut.";
+            this.showNetworkToast(msg, true);
           }
         }
       });
@@ -980,6 +984,10 @@ class GameEngine {
     // Privacy & Imprint Modal
     const openPrivacyModal = () => {
       this.triggerHaptic(15);
+      if (this.dom.btnAdPrivacyOptions) {
+        const showConsentBtn = Boolean(window.adManager && typeof window.adManager.isPrivacyOptionsRequired === "function" && window.adManager.isPrivacyOptionsRequired());
+        this.dom.btnAdPrivacyOptions.style.display = showConsentBtn ? "inline-flex" : "none";
+      }
       if (this.dom.modalPrivacy) {
         this.dom.modalPrivacy.classList.add("active");
       }
@@ -990,6 +998,15 @@ class GameEngine {
         this.dom.modalPrivacy.classList.remove("active");
       }
     };
+
+    if (this.dom.btnAdPrivacyOptions) {
+      this.dom.btnAdPrivacyOptions.addEventListener("click", async () => {
+        this.triggerHaptic(12);
+        if (window.adManager && typeof window.adManager.openPrivacyOptions === "function") {
+          await window.adManager.openPrivacyOptions();
+        }
+      });
+    }
 
     if (this.dom.btnOpenPrivacy) {
       this.dom.btnOpenPrivacy.addEventListener("click", (e) => {
@@ -1038,6 +1055,9 @@ class GameEngine {
         });
         if (res && res.rewarded) {
           this.addBonusStars(3);
+        } else if (res && res.reason === "unavailable") {
+          const msg = typeof I18N !== "undefined" ? I18N.t("ad_unavailable_toast") : "Aktuell ist keine Anzeige verfügbar. Bitte versuche es gleich erneut.";
+          this.showNetworkToast(msg, true);
         }
       }
     };
@@ -4977,6 +4997,13 @@ class GameEngine {
     window.addEventListener("online", () => {
       this.showNetworkToast("Wieder online · Verbindung synchronisiert", false);
     });
+
+    // 4. Native iOS/Android AdMob UMP Consent & ATT Initialization (after app becomes active)
+    if (typeof window !== "undefined" && window.adManager && window.adManager.isNative) {
+      setTimeout(() => {
+        window.adManager.init().catch(() => {});
+      }, 1000);
+    }
   }
 
   showNetworkToast(message, isOffline = false) {

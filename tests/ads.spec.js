@@ -121,5 +121,33 @@ test.describe('AdMob & Monetization System', () => {
     await expect(page.locator('#content-en')).toBeVisible();
     await expect(page.locator('#content-en')).toContainText('Google AdMob');
     await expect(page.locator('#content-en')).toContainText('Rewarded Ads');
+    await expect(page.locator('#content-en')).toContainText('Banner Ads');
+  });
+
+  test('AdManager uses live production iOS Ad Unit IDs and never falls back to test modal on native', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      const mgr = window.adManager;
+      const iosUnits = mgr.adUnits.ios;
+      const hasTestId = Object.values(iosUnits).some((id) => id.includes('3940256099942544'));
+
+      // Simulate native iOS environment where ad fails to load
+      mgr.isNative = true;
+      mgr.isInitialized = true;
+      mgr.canRequestAds = true;
+      mgr.admob = {
+        prepareRewardVideoAd: async () => { throw new Error('no_fill'); },
+        showRewardVideoAd: async () => null
+      };
+
+      const res = await mgr.showRewardedAd({ title: 'Test', rewardDescription: 'Test' });
+      const overlayActive = document.getElementById('adSimulatedOverlay')?.classList.contains('active') || false;
+
+      return { iosUnits, hasTestId, res, overlayActive };
+    });
+
+    expect(result.hasTestId).toBe(false);
+    expect(result.iosUnits.banner).toBe('ca-app-pub-4915881301731685/8889459283');
+    expect(result.res).toEqual({ rewarded: false, native: true, reason: 'unavailable' });
+    expect(result.overlayActive).toBe(false);
   });
 });

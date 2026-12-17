@@ -324,7 +324,9 @@
       privacy_sec2_title: "2. Lokale Datenspeicherung (Offline)",
       privacy_sec2_p1: "Wir erheben keine personenbezogenen Identitätsdaten (kein Login, keine Konten). Der Spielfortschritt (gelöste Level, Sterne, freigeschaltete Kami-Skins, Audio-Einstellungen) wird ausschließlich lokal auf deinem Gerät im Browser- bzw. App-Speicher (localStorage) gesichert.",
       privacy_sec3_title: "3. Werbung (Google AdMob)",
-      privacy_sec3_p1: "Zur Unterstützung der kostenlosen Bereitstellung nutzt die App Werbebanner und optionale Belohnungsvideos über Google AdMob. Hierbei gelten die Datenschutzrichtlinien von Google.",
+      privacy_sec3_p1: "Zur Unterstützung der kostenlosen Bereitstellung nutzt die App dezente Werbebanner (ab Level 6 sowie im Turm-/Tagesmodus), gelegentliche Zwischenanzeigen nach mehreren Leveln sowie optionale Belohnungsvideos über Google AdMob. Hierbei gelten die Datenschutzrichtlinien von Google.",
+      privacy_manage_ads: "Werbeeinstellungen verwalten",
+      ad_unavailable_toast: "Aktuell ist keine Anzeige verfügbar. Bitte versuche es gleich erneut.",
       privacy_full_note: "Ausführliche rechtliche Datenschutzerklärung:",
       privacy_open_full: "Im Browser öffnen ↗",
 
@@ -664,7 +666,9 @@
       privacy_sec2_title: "2. Local Data Storage (Offline)",
       privacy_sec2_p1: "We do not collect personal identity data (no login, no accounts). Game progress (cleared levels, stars, unlocked Kami skins, audio settings) is stored exclusively on your device in browser/app storage (localStorage).",
       privacy_sec3_title: "3. Advertising (Google AdMob)",
-      privacy_sec3_p1: "To support free access, the app displays banner ads and optional rewarded video ads via Google AdMob in accordance with Google's privacy policies.",
+      privacy_sec3_p1: "To support free access, the app displays subtle banner ads (from Level 6 and in Tower/Daily modes), occasional interstitial ads after several levels, and optional rewarded video ads via Google AdMob in accordance with Google's privacy policies.",
+      privacy_manage_ads: "Manage Ad Privacy Settings",
+      ad_unavailable_toast: "No ad is currently available. Please try again in a moment.",
       privacy_full_note: "Full detailed legal privacy policy:",
       privacy_open_full: "Open in Browser ↗",
 
